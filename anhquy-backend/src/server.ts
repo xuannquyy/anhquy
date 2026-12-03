@@ -28,10 +28,16 @@ app.use(express.json());
 /** Cho phép nhận form-urlencoded body */
 app.use(express.urlencoded({ extended: true }));
 
-/** CORS — trong production nên giới hạn origin cụ thể */
+/** CORS — cho phép Frontend gọi Backend */
+const allowedOrigins = (
+  process.env.CORS_ORIGIN || "http://localhost:5173"
+)
+  .split(",")
+  .map((origin) => origin.trim());
+
 app.use(
   cors({
-    origin: process.env.CORS_ORIGIN ?? "*",
+    origin: allowedOrigins,
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH"],
     allowedHeaders: ["Content-Type", "Authorization"],
   })
@@ -89,8 +95,8 @@ setInterval(() => {
 }, 24 * 60 * 60 * 1000);
 
 // ── Start Server ─────────────────────────────────────────────────────────────
-app.listen(PORT, () => {
-  console.log(`[ANHQUY Backend] Server đang chạy tại http://localhost:${PORT}`);
+app.listen(Number(PORT), "0.0.0.0", () => {
+  console.log(`[ANHQUY Backend] Server đang chạy tại port ${PORT}`);
   console.log(`[ANHQUY Backend] Môi trường: ${process.env.NODE_ENV ?? "development"}`);
 });
 
