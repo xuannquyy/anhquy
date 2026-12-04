@@ -71,35 +71,27 @@ const maskSensitiveData = (text: string): string => {
 
 // ─── Lọc bộ tiêu chuẩn động ──────────────────────────────────────────────────
 
-const getActiveStandardsForScan = async (userId: number, categoryId: number) => {
-  const categoryStandards = await prisma.category_Standards.findMany({
-    where: { category_id: categoryId },
-    select: { standard_id: true },
-  });
-  const categoryStandardIds = categoryStandards.map((cs) => cs.standard_id);
-
+const getActiveStandardsForScan = async (userId: number, _categoryId: number) => {
+  // Lấy toàn bộ tiêu chuẩn đang hoạt động, không giới hạn theo loại hợp đồng.
   const excluded = await prisma.user_Excluded_Standards.findMany({
     where: { user_id: userId },
     select: { standard_id: true },
   });
+
   const excludedIds = new Set(excluded.map((e) => e.standard_id));
 
-  const whereClause =
-    categoryStandardIds.length > 0
-      ? {
-          id: { in: categoryStandardIds },
-          is_active: true,
-          OR: [{ created_by: null }, { created_by: userId }],
-        }
-      : {
-          is_active: true,
-          OR: [{ created_by: null }, { created_by: userId }],
-        };
-
   const standards = await prisma.standards.findMany({
-    where: whereClause,
+    where: {
+      is_active: true,
+      OR: [{ created_by: null }, { created_by: userId }],
+    },
     include: {
-      Standard_Groups: { select: { group_code: true, group_name: true } },
+      Standard_Groups: {
+        select: {
+          group_code: true,
+          group_name: true,
+        },
+      },
     },
   });
 
@@ -348,7 +340,24 @@ Trả về JSON theo đúng cấu trúc sau:
       return text;
     } catch (error: unknown) {
       const status = getGeminiHttpStatus(error);
-      console.error(`[AI Service] Gọi Gemini thất bại (model=${candidate}, status=${status ?? "unknown"}, durationMs=${Date.now() - startedAt}).`);
+    
+      let detail = "";
+    
+      if (error instanceof Error) {
+        detail = error.message;
+      } else {
+        detail = String(error);
+      }
+    
+      console.error("[AI Service] Gemini API ERROR:", {
+        model: candidate,
+        status: status ?? "unknown",
+        name: error instanceof Error ? error.name : "UnknownError",
+        message: detail,
+        details: JSON.stringify(error),
+        durationMs: Date.now() - startedAt,
+      });
+    
       throw error;
     }
   };
@@ -484,13 +493,13 @@ const _runAiScanBackground = async (
 
     // BƯỚC 5: Lưu kết quả vào DB
     const validStandardIds = new Set(activeStandards.map((s) => s.id));
-    const violationsToCreate = findings
+    const normalizedFindings = findings
       .filter(
         (f) =>
           validStandardIds.has(f.standard_id) &&
           ["High", "Medium", "Low"].includes(f.risk_level) &&
-          f.violation_desc &&
-          f.evidence_quote
+          f.violation_desc?.trim() &&
+          f.evidence_quote?.trim()
       )
       .map((f) => ({
         ...f,
@@ -500,6 +509,33 @@ const _runAiScanBackground = async (
           ? normalizeVietnameseSyllablesBasic(f.recommendation)
           : f.recommendation,
       }));
+
+    // Loại bỏ các kết quả trùng cùng tiêu chuẩn, cùng trang và cùng bằng chứng.
+    const uniqueFindings = new Map<string, (typeof normalizedFindings)[number]>();
+
+    for (const finding of normalizedFindings) {
+      const normalizedQuote = finding.evidence_quote
+        .normalize("NFC")
+        .toLocaleLowerCase("vi")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      const duplicateKey = [
+        finding.standard_id,
+        finding.page_number ?? "unknown",
+        normalizedQuote,
+      ].join("|");
+
+      if (!uniqueFindings.has(duplicateKey)) {
+        uniqueFindings.set(duplicateKey, finding);
+      }
+    }
+
+    const violationsToCreate = Array.from(uniqueFindings.values());
+
+    console.info(
+      `[AI Service] Kết quả Gemini: ${findings.length}, hợp lệ: ${normalizedFindings.length}, sau khi loại trùng: ${violationsToCreate.length}.`
+    );
 
     const completedAt = new Date();
     const durationMs = completedAt.getTime() - jobStartedAt;

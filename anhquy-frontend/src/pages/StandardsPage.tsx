@@ -50,7 +50,7 @@ function parseContent(raw: string | null, fallbackDesc: string | null | undefine
 
 const TAB_OPTIONS = [
   { key: 'all',      label: 'Tất cả tiêu chuẩn' },
-  { key: 'system',   label: '24 Tiêu chuẩn gốc' },
+  { key: 'system',   label: 'Tiêu chuẩn gốc' },
   { key: 'personal', label: 'Tiêu chuẩn riêng của tôi' },
 ]
 
@@ -213,6 +213,9 @@ export default function StandardsPage() {
       if (grp?.group_code.includes('OHS')) tag = 'AT'
       else if (grp?.group_code.includes('ENV')) tag = 'MT'
       else if (grp?.group_code.includes('ETHIC')) tag = 'DD'
+      else if (grp?.group_code.includes('CONTRACT')) tag = 'PL'
+      else if (grp?.group_code.includes('IP')) tag = 'SHTT'
+      else if (grp?.group_code.includes('DATA')) tag = 'DL'
       setForm((f) => ({ ...f, standard_code: `CUSTOM-${tag}-01` }))
     } finally {
       setCodeSuggesting(false)
@@ -381,7 +384,7 @@ export default function StandardsPage() {
     return hasPermission('MANAGE_SYSTEM_STANDARDS') || (hasPermission('CREATE_CUSTOM_STANDARD') && s.created_by === (user?.id ?? -1))
   }
 
-  const totalSystemCount = total || 24
+  const totalSystemCount = total || standards.filter((s) => s.created_by === null).length || 37
   const activeScanCount = Math.max(0, totalSystemCount - excluded.size)
   const excludedCount = excluded.size
 
@@ -487,20 +490,25 @@ export default function StandardsPage() {
         <div className="bg-white rounded-xl border border-white shadow-[0_10px_28px_rgba(39,54,63,0.06)] p-4 sm:p-5 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-Mist/15 pb-3">
             <div className="flex items-center gap-1 bg-Snowflake/60 p-1 rounded-2xl w-fit">
-              {TAB_OPTIONS.map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => { setActiveTab(tab.key as typeof activeTab); setPage(1) }}
-                  className={`px-3.5 py-1.5 text-xs font-extrabold rounded-xl transition-all cursor-pointer ${
-                    activeTab === tab.key
-                      ? 'bg-Pine text-white shadow-sm'
-                      : 'text-Branch hover:text-Pine'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+              {TAB_OPTIONS.map((tab) => {
+                const label = tab.key === 'system' && totalSystemCount > 0
+                  ? `${totalSystemCount} Tiêu chuẩn gốc`
+                  : tab.label
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => { setActiveTab(tab.key as typeof activeTab); setPage(1) }}
+                    className={`px-3.5 py-1.5 text-xs font-extrabold rounded-xl transition-all cursor-pointer ${
+                      activeTab === tab.key
+                        ? 'bg-Pine text-white shadow-sm'
+                        : 'text-Branch hover:text-Pine'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 flex-1 lg:justify-end">
@@ -519,7 +527,7 @@ export default function StandardsPage() {
                 onChange={(e) => { setFilterGroup(e.target.value); setPage(1) }}
                 className="px-3 py-2 border border-Mist/40 rounded-xl text-xs font-bold bg-white text-Pine focus:outline-none focus:border-Pine cursor-pointer"
               >
-                <option value="">Tất cả 4 nhóm</option>
+                <option value="">{groups.length > 0 ? `Tất cả ${groups.length} nhóm` : 'Tất cả các nhóm'}</option>
                 {groups.map((g) => <option key={g.id} value={g.id}>{g.group_name}</option>)}
               </select>
               <select
@@ -1066,7 +1074,7 @@ export default function StandardsPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1 border-t border-Mist/15">
                   <div>
                     <p className="text-[11px] font-bold text-Mist">Trang tham chiếu</p>
-                    <p className="font-bold text-Branch mt-0.5">{viewTarget.page_reference ? `Trang ${viewTarget.page_reference}` : '—'}</p>
+                    <p className="font-bold text-Branch mt-0.5">{viewTarget.page_reference ? `${viewTarget.page_reference}` : '—'}</p>
                   </div>
                   <div className="sm:col-span-2">
                     <p className="text-[11px] font-bold text-Mist">Liên kết tài liệu chính thức</p>
